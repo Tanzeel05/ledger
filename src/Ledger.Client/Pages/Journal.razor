@@ -1,0 +1,156 @@
+@page "/journal"
+@attribute [Authorize]
+@inject LedgerApi Api
+
+<PageTitle>Journal — Ledger</PageTitle>
+
+<div class="container page">
+    <div class="row between">
+        <div><h1 style="margin-bottom:4px;">Journal</h1><p class="muted" style="margin-top:0;">Every transaction, as balanced double-entry postings.</p></div>
+        <button class="btn btn-primary" @onclick="OpenNew" disabled="@(_accounts is null || _accounts.Count == 0)">+ New entry</button>
+    </div>
+
+    @if (_entries is null)
+    {
+        <div class="loading">Loading…</div>
+    }
+    else if (_entries.Count == 0)
+    {
+        <div class="card card-pad" style="margin-top:16px; text-align:center;">
+            <p class="muted">No entries yet. Record your first transaction.</p>
+        </div>
+    }
+    else
+    {
+        <div class="card" style="margin-top:16px;">
+            <table class="table">
+                <thead>
+                    <tr><th style="width:110px">Date</th><th>Description</th><th>Postings</th><th class="num">Amount</th><th style="width:40px"></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in _entries)
+                    {
+                        <tr>
+                            <td class="mono">@e.Date.ToString("yyyy-MM-dd")</td>
+                            <td>@e.Description</td>
+                            <td class="small muted">
+                                @foreach (var p in e.Postings)
+                                {
+                                    <span style="margin-right:10px;">
+                                        @p.AccountName
+                                        <span class="mono @(p.Debit > 0 ? "" : "neg")">@(p.Debit > 0 ? "Dr " + Format.Money(p.Debit) : "Cr " + Format.Money(p.Credit))</span>
+                                    </span>
+                                }
+                            </td>
+                            <td class="num">@Format.Money(e.Total)</td>
+                            <td><button class="btn btn-ghost btn-sm" title="Delete" @onclick="() => Delete(e.Id)">✕</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@if (_show)
+{
+    <div class="modal-backdrop" @onclick="() => _show = false">
+        <div class="modal card" @onclick:stopPropagation="true">
+            <div class="card-head"><h3>New journal entry</h3><button class="btn btn-ghost btn-icon" @onclick="() => _show = false">✕</button></div>
+            <div class="card-pad">
+                <div class="row gap-3">
+                    <div class="field" style="width:160px"><label>Date</label><input type="date" class="input" @bind="_date" /></div>
+                    <div class="field" style="flex:1"><label>Description</label><input class="input" @bind="_desc" placeholder="e.g. Grocery shopping" /></div>
+                </div>
+
+                <label class="small" style="font-weight:600; display:block; margin:4px 0 8px;">Postings</label>
+                <div class="line-row small muted"><span>Account</span><span class="right">Debit</span><span class="right">Credit</span><span></span></div>
+                @for (int i = 0; i < _lines.Count; i++)
+                {
+                    var line = _lines[i];
+                    <div class="line-row">
+                        <select class="select" @bind="line.AccountId">
+                            <option value="">— account —</option>
+                            @foreach (var a in _accounts!) { <option value="@a.Id">@a.Name (@a.Type)</option> }
+                        </select>
+                        <input class="input num" type="number" step="0.01" min="0" @bind="line.Debit" @bind:event="oninput" />
+                        <input class="input num" type="number" step="0.01" min="0" @bind="line.Credit" @bind:event="oninput" />
+                        <button class="btn btn-ghost btn-icon" @onclick="() => RemoveLine(i)" disabled="@(_lines.Count <= 2)">✕</button>
+                    </div>
+                }
+                <button class="btn btn-outline btn-sm" @onclick="AddLine" style="margin-top:4px;">+ Add line</button>
+
+                <div class="row between" style="margin-top:18px; padding-top:14px; border-top:1px solid var(--border);">
+                    <span class="balanced-pill @(IsBalanced ? "balanced-ok" : "balanced-bad")">
+                        @(IsBalanced ? "✓ Balanced" : $"Off by {Format.Money(Math.Abs(TotalDebit - TotalCredit))}")
+                    </span>
+                    <span class="small muted mono">Dr @Format.Money(TotalDebit) &nbsp; Cr @Format.Money(TotalCredit)</span>
+                </div>
+
+                @if (_error is not null) { <p class="small" style="color:var(--danger); margin-top:10px;">@_error</p> }
+
+                <div class="row gap-2" style="justify-content:flex-end; margin-top:14px;">
+                    <button class="btn btn-outline" @onclick="() => _show = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Save" disabled="@(!CanSave)">@(_busy ? "Saving…" : "Post entry")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<JournalEntryDto>? _entries;
+    private List<AccountDto>? _accounts;
+    private bool _show, _busy;
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private string _desc = "";
+    private string? _error;
+    private List<LineVm> _lines = new();
+
+    private class LineVm { public string AccountId { get; set; } = ""; public decimal Debit { get; set; } public decimal Credit { get; set; } }
+
+    private decimal TotalDebit => _lines.Sum(l => l.Debit);
+    private decimal TotalCredit => _lines.Sum(l => l.Credit);
+    private bool IsBalanced => TotalDebit > 0 && Math.Abs(TotalDebit - TotalCredit) < 0.005m;
+    private bool CanSave => IsBalanced && !_busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accounts = await Api.GetAccounts();
+        _entries = await Api.GetEntries();
+    }
+
+    private void OpenNew()
+    {
+        _error = null; _desc = ""; _date = DateOnly.FromDateTime(DateTime.Today);
+        _lines = new() { new LineVm(), new LineVm() };
+        _show = true;
+    }
+
+    private void AddLine() => _lines.Add(new LineVm());
+    private void RemoveLine(int i) { if (_lines.Count > 2) _lines.RemoveAt(i); }
+
+    private async Task Save()
+    {
+        _error = null;
+        var lines = _lines
+            .Where(l => Guid.TryParse(l.AccountId, out _) && (l.Debit > 0 || l.Credit > 0))
+            .Select(l => new PostingLine(Guid.Parse(l.AccountId), l.Debit, l.Credit))
+            .ToList();
+        _busy = true;
+        try
+        {
+            await Api.CreateEntry(new CreateJournalEntryRequest(_date, _desc, lines));
+            _show = false;
+            _entries = await Api.GetEntries();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task Delete(Guid id)
+    {
+        await Api.DeleteEntry(id);
+        _entries = await Api.GetEntries();
+    }
+}

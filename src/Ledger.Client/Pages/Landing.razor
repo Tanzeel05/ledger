@@ -1,0 +1,46 @@
+@page "/"
+
+<PageTitle>Ledger — double-entry personal finance</PageTitle>
+
+<div class="container page">
+    <div class="center-col" style="text-align:center; padding: 48px 0 24px; max-width: 760px; margin: 0 auto;">
+        <span class="badge badge-income" style="margin-bottom:16px">C# · .NET 8 · Blazor WebAssembly · EF Core</span>
+        <h1 style="font-size: 44px; line-height:1.1;">Personal finance that actually <span style="color:var(--primary)">balances</span>.</h1>
+        <p class="muted" style="font-size:18px; margin-top:16px;">
+            Ledger is a double-entry bookkeeping app: every transaction moves money between accounts and must
+            balance to the cent. Real trial balances, income statements and balance sheets — computed from
+            first principles, not stored and hoped for.
+        </p>
+        <div class="row gap-3" style="margin-top:28px;">
+            <a class="btn btn-primary" href="/signup">Get started</a>
+            <a class="btn btn-outline" href="/login">Try the demo</a>
+        </div>
+        <p class="small muted" style="margin-top:12px;">
+            Demo <code>demo@ledger.dev</code> / <code>password123</code>
+        </p>
+    </div>
+
+    <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top:32px;">
+        @foreach (var f in Features)
+        {
+            <div class="card card-pad">
+                <h3>@f.Title</h3>
+                <p class="muted small" style="margin:8px 0 0;">@f.Body</p>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private record Feature(string Title, string Body);
+
+    private readonly Feature[] Features =
+    {
+        new("Enforced double-entry", "An unbalanced journal entry can't be constructed — debits must equal credits, validated in the domain layer."),
+        new("Derived balances", "Account balances are never stored; they're summed from immutable postings, so the books can't silently drift."),
+        new("Real financial reports", "Trial balance, income statement and balance sheet — the accounting equation (A = L + E) holds by construction."),
+        new("Typed end-to-end", "ASP.NET Core minimal API + EF Core (SQLite) and a Blazor WebAssembly SPA share the same C# contracts."),
+        new("JWT auth & isolation", "Every account and entry is scoped to its owner at the data layer; passwords are bcrypt-hashed."),
+        new("Tested core", "The pure domain (invariants + report math) is covered by xUnit tests, plus API integration tests."),
+    };
+}

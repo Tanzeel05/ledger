@@ -1,0 +1,90 @@
+@page "/dashboard"
+@attribute [Authorize]
+@inject LedgerApi Api
+
+<PageTitle>Dashboard — Ledger</PageTitle>
+
+<div class="container page">
+    <h1 style="margin-bottom:4px;">Dashboard</h1>
+    <p class="muted" style="margin-top:0;">Your financial position at a glance.</p>
+
+    @if (Data is null)
+    {
+        <div class="loading">Loading…</div>
+    }
+    else
+    {
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(200px,1fr)); margin-top:16px;">
+            <div class="card stat">
+                <div class="label">Net worth</div>
+                <div class="value @Format.PosNeg(Data.NetWorth)">@Format.Money(Data.NetWorth)</div>
+            </div>
+            <div class="card stat">
+                <div class="label">Total assets</div>
+                <div class="value">@Format.Money(Data.TotalAssets)</div>
+            </div>
+            <div class="card stat">
+                <div class="label">Total liabilities</div>
+                <div class="value">@Format.Money(Data.TotalLiabilities)</div>
+            </div>
+            <div class="card stat">
+                <div class="label">Net income (this month)</div>
+                <div class="value @Format.PosNeg(Data.NetIncomeThisMonth)">@Format.Money(Data.NetIncomeThisMonth)</div>
+            </div>
+        </div>
+
+        <div class="grid" style="grid-template-columns: 1.4fr 1fr; margin-top:20px;">
+            <div class="card">
+                <div class="card-head"><h3>Largest balances</h3><span class="small muted">assets & liabilities</span></div>
+                <div class="card-pad">
+                    @if (Data.TopAccounts.Count == 0)
+                    {
+                        <p class="muted small">No balances yet.</p>
+                    }
+                    else
+                    {
+                        var max = Data.TopAccounts.Max(a => Math.Abs(a.Balance));
+                        @foreach (var a in Data.TopAccounts)
+                        {
+                            <div style="margin-bottom:14px;">
+                                <div class="row between small" style="margin-bottom:5px;">
+                                    <span>@a.Name <span class="@Format.BadgeClass(a.Type)">@a.Type</span></span>
+                                    <span class="mono">@Format.Money(a.Balance)</span>
+                                </div>
+                                <div class="bar"><span style="width:@(max == 0 ? 0 : (int)(Math.Abs(a.Balance) / max * 100))%"></span></div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head"><h3>This month</h3></div>
+                <div class="card-pad">
+                    <div class="row between" style="margin-bottom:12px;">
+                        <span class="muted">Income</span><span class="mono pos">@Format.Money(Data.IncomeThisMonth)</span>
+                    </div>
+                    <div class="row between" style="margin-bottom:12px;">
+                        <span class="muted">Expenses</span><span class="mono neg">@Format.Money(Data.ExpensesThisMonth)</span>
+                    </div>
+                    <div class="row between" style="border-top:1px solid var(--border); padding-top:12px;">
+                        <strong>Net</strong><strong class="mono @Format.PosNeg(Data.NetIncomeThisMonth)">@Format.Money(Data.NetIncomeThisMonth)</strong>
+                    </div>
+                    <div class="row gap-4" style="margin-top:20px; color:var(--muted);" >
+                        <div><div class="label small">Accounts</div><div style="font-size:20px; font-weight:700;">@Data.AccountCount</div></div>
+                        <div><div class="label small">Entries</div><div style="font-size:20px; font-weight:700;">@Data.EntryCount</div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private DashboardDto? Data;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { Data = await Api.GetDashboard(); } catch { /* handled by auth redirect */ }
+    }
+}

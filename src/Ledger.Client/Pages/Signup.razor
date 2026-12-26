@@ -1,0 +1,57 @@
+@page "/signup"
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Sign up — Ledger</PageTitle>
+
+<div class="auth-wrap">
+    <div class="auth-card card card-pad">
+        <h2>Create your account</h2>
+        <p class="muted small" style="margin:4px 0 20px;">Start keeping balanced books.</p>
+
+        <EditForm Model="this" OnValidSubmit="Submit">
+            <div class="field">
+                <label>Name</label>
+                <InputText class="input" @bind-Value="Name" />
+            </div>
+            <div class="field">
+                <label>Email</label>
+                <InputText class="input" @bind-Value="Email" />
+            </div>
+            <div class="field">
+                <label>Password</label>
+                <InputText type="password" class="input" @bind-Value="Password" />
+            </div>
+            @if (Error is not null)
+            {
+                <p class="small" style="color:var(--danger); margin:-4px 0 12px;">@Error</p>
+            }
+            <button class="btn btn-primary" style="width:100%" disabled="@Busy">@(Busy ? "Please wait…" : "Create account")</button>
+        </EditForm>
+
+        <p class="small muted" style="text-align:center; margin-top:16px;">
+            Have an account? <a href="/login" style="color:var(--primary)">Log in</a>
+        </p>
+    </div>
+</div>
+
+@code {
+    private string Name = "";
+    private string Email = "";
+    private string Password = "";
+    private string? Error;
+    private bool Busy;
+
+    private async Task Submit()
+    {
+        Busy = true; Error = null;
+        try
+        {
+            await Auth.SignupAsync(Name, Email, Password);
+            Nav.NavigateTo("/dashboard");
+        }
+        catch (ApiException ex) { Error = ex.Message; }
+        catch { Error = "Could not reach the server."; }
+        finally { Busy = false; }
+    }
+}

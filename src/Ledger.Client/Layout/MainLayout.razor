@@ -1,0 +1,50 @@
+@inherits LayoutComponentBase
+@inject AuthService Auth
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<div class="topnav">
+    <div class="container row between" style="width:100%">
+        <div class="row gap-4">
+            <a class="brand" href="/">
+                <span class="logo">₪</span> Ledger
+            </a>
+            <AuthorizeView>
+                <Authorized>
+                    <nav class="row gap-2">
+                        <NavItem Href="/dashboard" Label="Dashboard" />
+                        <NavItem Href="/accounts" Label="Accounts" />
+                        <NavItem Href="/journal" Label="Journal" />
+                        <NavItem Href="/reports" Label="Reports" />
+                    </nav>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+        <div class="row gap-2">
+            <button class="btn btn-ghost btn-icon" @onclick="ToggleTheme" title="Toggle theme">◐</button>
+            <AuthorizeView>
+                <Authorized>
+                    <span class="small muted">@context.User.Identity?.Name</span>
+                    <button class="btn btn-outline btn-sm" @onclick="Logout">Sign out</button>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="btn btn-ghost btn-sm" href="/login">Log in</a>
+                    <a class="btn btn-primary btn-sm" href="/signup">Sign up</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </div>
+</div>
+
+@Body
+
+@code {
+    private async Task Logout()
+    {
+        await Auth.LogoutAsync();
+        Nav.NavigateTo("/login");
+    }
+
+    private async Task ToggleTheme() => await JS.InvokeVoidAsync("eval",
+        "(function(){var d=document.documentElement.classList.toggle('dark');localStorage.setItem('ledger-theme',d?'dark':'light');})()");
+}

@@ -1,0 +1,98 @@
+@page "/accounts"
+@attribute [Authorize]
+@inject LedgerApi Api
+
+<PageTitle>Accounts — Ledger</PageTitle>
+
+<div class="container page">
+    <div class="row between">
+        <div><h1 style="margin-bottom:4px;">Chart of accounts</h1><p class="muted" style="margin-top:0;">Your assets, liabilities, equity, income and expenses.</p></div>
+        <button class="btn btn-primary" @onclick="() => _showCreate = true">+ New account</button>
+    </div>
+
+    @if (_accounts is null)
+    {
+        <div class="loading">Loading…</div>
+    }
+    else
+    {
+        @foreach (var group in _accounts.GroupBy(a => a.Type).OrderBy(g => TypeOrder(g.Key)))
+        {
+            <div class="card" style="margin-top:16px;">
+                <div class="card-head"><h3>@group.Key <span class="@Format.BadgeClass(group.Key)" style="margin-left:6px">@group.Count()</span></h3></div>
+                <table class="table">
+                    <tbody>
+                        @foreach (var a in group.OrderBy(x => x.Code).ThenBy(x => x.Name))
+                        {
+                            <tr>
+                                <td style="width:90px" class="mono muted">@(string.IsNullOrEmpty(a.Code) ? "—" : a.Code)</td>
+                                <td>@a.Name</td>
+                                <td class="muted">@a.Currency</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@if (_showCreate)
+{
+    <div class="modal-backdrop" @onclick="() => _showCreate = false">
+        <div class="modal card" @onclick:stopPropagation="true">
+            <div class="card-head"><h3>New account</h3><button class="btn btn-ghost btn-icon" @onclick="() => _showCreate = false">✕</button></div>
+            <div class="card-pad">
+                <div class="field">
+                    <label>Name</label>
+                    <input class="input" @bind="_name" placeholder="e.g. Checking" />
+                </div>
+                <div class="row gap-3">
+                    <div class="field" style="flex:1">
+                        <label>Type</label>
+                        <select class="select" @bind="_type">
+                            @foreach (var t in AccountTypes.All) { <option value="@t">@t</option> }
+                        </select>
+                    </div>
+                    <div class="field" style="width:120px">
+                        <label>Code</label>
+                        <input class="input" @bind="_code" placeholder="1000" />
+                    </div>
+                </div>
+                @if (_error is not null) { <p class="small" style="color:var(--danger)">@_error</p> }
+                <div class="row gap-2" style="justify-content:flex-end; margin-top:8px;">
+                    <button class="btn btn-outline" @onclick="() => _showCreate = false">Cancel</button>
+                    <button class="btn btn-primary" @onclick="Create" disabled="@_busy">@(_busy ? "Saving…" : "Create")</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<AccountDto>? _accounts;
+    private bool _showCreate, _busy;
+    private string _name = "", _type = "Asset", _code = "", _error = null!;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load() => _accounts = await Api.GetAccounts();
+
+    private static int TypeOrder(string t) => Array.IndexOf(AccountTypes.All, t);
+
+    private async Task Create()
+    {
+        _error = null!;
+        if (string.IsNullOrWhiteSpace(_name)) { _error = "Name is required"; return; }
+        _busy = true;
+        try
+        {
+            await Api.CreateAccount(new CreateAccountRequest(_name.Trim(), _type, _code.Trim()));
+            _showCreate = false;
+            _name = ""; _code = "";
+            await Load();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

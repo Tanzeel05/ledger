@@ -1,0 +1,107 @@
+@page "/reports"
+@attribute [Authorize]
+@inject LedgerApi Api
+
+<PageTitle>Reports — Ledger</PageTitle>
+
+<div class="container page">
+    <h1 style="margin-bottom:4px;">Reports</h1>
+    <p class="muted" style="margin-top:0;">Computed from your postings — the numbers always reconcile.</p>
+
+    <div class="tabs" style="margin:16px 0;">
+        <button class="tab @(_tab == 0 ? "active" : "")" @onclick="() => _tab = 0">Trial Balance</button>
+        <button class="tab @(_tab == 1 ? "active" : "")" @onclick="() => _tab = 1">Income Statement</button>
+        <button class="tab @(_tab == 2 ? "active" : "")" @onclick="() => _tab = 2">Balance Sheet</button>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="loading">Loading…</div>
+    }
+    else if (_tab == 0 && _tb is not null)
+    {
+        <div class="card">
+            <div class="card-head">
+                <h3>Trial balance</h3>
+                <span class="balanced-pill @(_tb.IsBalanced ? "balanced-ok" : "balanced-bad")">@(_tb.IsBalanced ? "✓ Balanced" : "Out of balance")</span>
+            </div>
+            <table class="table">
+                <thead><tr><th>Account</th><th>Type</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead>
+                <tbody>
+                    @foreach (var r in _tb.Rows)
+                    {
+                        <tr>
+                            <td>@r.Name</td>
+                            <td><span class="@Format.BadgeClass(r.Type)">@r.Type</span></td>
+                            <td class="num">@(r.Debit > 0 ? Format.Money(r.Debit) : "")</td>
+                            <td class="num">@(r.Credit > 0 ? Format.Money(r.Credit) : "")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><td colspan="2">Total</td><td class="num">@Format.Money(_tb.TotalDebit)</td><td class="num">@Format.Money(_tb.TotalCredit)</td></tr></tfoot>
+            </table>
+        </div>
+    }
+    else if (_tab == 1 && _is is not null)
+    {
+        <div class="card">
+            <div class="card-head"><h3>Income statement</h3><span class="small muted">@_is.From.ToString("yyyy-MM-dd") → @_is.To.ToString("yyyy-MM-dd")</span></div>
+            <table class="table">
+                <tbody>
+                    <tr><td colspan="2" style="font-weight:700; color:var(--muted);">Income</td></tr>
+                    @foreach (var l in _is.Income) { <tr><td style="padding-left:28px;">@l.Name</td><td class="num">@Format.Money(l.Amount)</td></tr> }
+                    <tr><td style="padding-left:28px; font-weight:600;">Total income</td><td class="num" style="font-weight:600;">@Format.Money(_is.TotalIncome)</td></tr>
+                    <tr><td colspan="2" style="font-weight:700; color:var(--muted); padding-top:14px;">Expenses</td></tr>
+                    @foreach (var l in _is.Expenses) { <tr><td style="padding-left:28px;">@l.Name</td><td class="num">@Format.Money(l.Amount)</td></tr> }
+                    <tr><td style="padding-left:28px; font-weight:600;">Total expenses</td><td class="num" style="font-weight:600;">@Format.Money(_is.TotalExpenses)</td></tr>
+                </tbody>
+                <tfoot><tr><td>Net income</td><td class="num @Format.PosNeg(_is.NetIncome)">@Format.Money(_is.NetIncome)</td></tr></tfoot>
+            </table>
+        </div>
+    }
+    else if (_tab == 2 && _bs is not null)
+    {
+        <div class="card">
+            <div class="card-head">
+                <h3>Balance sheet</h3>
+                <span class="balanced-pill @(_bs.IsBalanced ? "balanced-ok" : "balanced-bad")">@(_bs.IsBalanced ? "✓ A = L + E" : "Unbalanced")</span>
+            </div>
+            <table class="table">
+                <tbody>
+                    <tr><td colspan="2" style="font-weight:700; color:var(--muted);">Assets</td></tr>
+                    @foreach (var a in _bs.Assets) { <tr><td style="padding-left:28px;">@a.Name</td><td class="num">@Format.Money(a.Balance)</td></tr> }
+                    <tr><td style="padding-left:28px; font-weight:600;">Total assets</td><td class="num" style="font-weight:600;">@Format.Money(_bs.TotalAssets)</td></tr>
+
+                    <tr><td colspan="2" style="font-weight:700; color:var(--muted); padding-top:14px;">Liabilities</td></tr>
+                    @foreach (var a in _bs.Liabilities) { <tr><td style="padding-left:28px;">@a.Name</td><td class="num">@Format.Money(a.Balance)</td></tr> }
+                    <tr><td style="padding-left:28px; font-weight:600;">Total liabilities</td><td class="num" style="font-weight:600;">@Format.Money(_bs.TotalLiabilities)</td></tr>
+
+                    <tr><td colspan="2" style="font-weight:700; color:var(--muted); padding-top:14px;">Equity</td></tr>
+                    @foreach (var a in _bs.Equity) { <tr><td style="padding-left:28px;">@a.Name</td><td class="num">@Format.Money(a.Balance)</td></tr> }
+                    <tr><td style="padding-left:28px;">Retained earnings</td><td class="num">@Format.Money(_bs.RetainedEarnings)</td></tr>
+                    <tr><td style="padding-left:28px; font-weight:600;">Total equity</td><td class="num" style="font-weight:600;">@Format.Money(_bs.TotalEquity)</td></tr>
+                </tbody>
+                <tfoot><tr><td>Liabilities + Equity</td><td class="num">@Format.Money(_bs.TotalLiabilities + _bs.TotalEquity)</td></tr></tfoot>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private int _tab = 0;
+    private bool _loading = true;
+    private TrialBalanceDto? _tb;
+    private IncomeStatementDto? _is;
+    private BalanceSheetDto? _bs;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _tb = await Api.GetTrialBalance();
+            _is = await Api.GetIncomeStatement();
+            _bs = await Api.GetBalanceSheet();
+        }
+        finally { _loading = false; }
+    }
+}
